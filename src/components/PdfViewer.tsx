@@ -3,10 +3,12 @@ import { Box, IconButton, Typography, Tooltip } from '@mui/material';
 import ZoomInIcon from '@mui/icons-material/ZoomIn';
 import ZoomOutIcon from '@mui/icons-material/ZoomOut';
 import FitScreenIcon from '@mui/icons-material/FitScreen';
+import CloseIcon from '@mui/icons-material/Close';
 import * as pdfjsLib from 'pdfjs-dist';
 
 interface PdfViewerProps {
   pdfData: ArrayBuffer;
+  onClose: () => void;
 }
 
 export interface PdfViewerHandle {
@@ -17,7 +19,7 @@ const MIN_SCALE = 0.5;
 const MAX_SCALE = 3.0;
 const SCALE_STEP = 0.25;
 
-const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function PdfViewer({ pdfData }, ref) {
+const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function PdfViewer({ pdfData, onClose }, ref) {
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pagesRef = useRef<HTMLDivElement>(null);
@@ -248,7 +250,7 @@ const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function PdfViewer
         sx={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'flex-end',
+          justifyContent: 'space-between',
           px: 1,
           py: 0.5,
           borderBottom: 1,
@@ -257,23 +259,28 @@ const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function PdfViewer
           flexShrink: 0,
         }}
       >
+        <Tooltip title="Hide PDF" placement="top">
+          <IconButton size="small" onClick={onClose} aria-label="Hide PDF">
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
           <Typography variant="caption" sx={{ mr: 0.5 }}>
             {numPages} pg{numPages !== 1 ? 's' : ''} · {Math.round(scale * 100)}%
           </Typography>
-          <Tooltip title="Zoom out">
+          <Tooltip title="Zoom out" placement="top">
             <span>
               <IconButton size="small" onClick={zoomOut} disabled={scale <= MIN_SCALE}>
                 <ZoomOutIcon fontSize="small" />
               </IconButton>
             </span>
           </Tooltip>
-          <Tooltip title="Fit to width">
+          <Tooltip title="Fit to width" placement="top">
             <IconButton size="small" onClick={zoomFit}>
               <FitScreenIcon fontSize="small" />
             </IconButton>
           </Tooltip>
-          <Tooltip title="Zoom in">
+          <Tooltip title="Zoom in" placement="top">
             <span>
               <IconButton size="small" onClick={zoomIn} disabled={scale >= MAX_SCALE}>
                 <ZoomInIcon fontSize="small" />

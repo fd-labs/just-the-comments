@@ -2,7 +2,7 @@ import Box from '@mui/material/Box';
 import Tooltip from '@mui/material/Tooltip';
 import TextField from '@mui/material/TextField';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
-import { DataGrid, type GridColDef, type GridRowSelectionModel, useGridApiContext } from '@mui/x-data-grid';
+import { DataGrid, type DataGridProps, type GridColDef, type GridRowSelectionModel, useGridApiContext } from '@mui/x-data-grid';
 import { useMemo, useCallback, useEffect, useState, useRef } from 'react';
 
 interface CommentEntry {
@@ -16,6 +16,7 @@ interface CommentEntry {
 }
 
 interface CommentsTableProps {
+  apiRef: NonNullable<DataGridProps['apiRef']>;
   comments: CommentEntry[];
   loading?: boolean;
   selectedRows: number[];
@@ -151,7 +152,7 @@ const columns: GridColDef<CommentEntry>[] = [
   },
 ];
 
-export default function CommentsTable({ comments, loading = false, selectedRows, onSelectionChange, onCommentEdit, onRowClick, columnVisibility, setColumnVisibility }: CommentsTableProps) {
+export default function CommentsTable({ apiRef, comments, loading = false, selectedRows, onSelectionChange, onCommentEdit, onRowClick, columnVisibility, setColumnVisibility }: CommentsTableProps) {
   // Inject global CSS to hide checkbox selection in column management
   useEffect(() => {
     const style = document.createElement('style');
@@ -201,6 +202,7 @@ export default function CommentsTable({ comments, loading = false, selectedRows,
   return (
     <Box sx={{ width: '100%', flex: 1, overflow: 'hidden' }}>
       <DataGrid
+        apiRef={apiRef}
         rows={rowsWithId}
         columns={columns}
         loading={loading}

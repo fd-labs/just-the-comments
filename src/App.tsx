@@ -5,8 +5,8 @@ import PdfViewer from './components/PdfViewer'
 import type { PdfViewerHandle } from './components/PdfViewer'
 import { saveAs } from 'file-saver'
 import { Container, Typography, Box, Button, Fab, Select, MenuItem, Checkbox, ListItemText, FormControl, InputLabel, OutlinedInput, Menu, Snackbar, Alert, ButtonGroup, IconButton, ThemeProvider, createTheme, CssBaseline, Popover, FormControlLabel, Badge, Tooltip } from '@mui/material'
-import { CloudUpload as CloudUploadIcon, KeyboardArrowUp as KeyboardArrowUpIcon, ArrowDropDown as ArrowDropDownIcon, ContentCopy as ContentCopyIcon, Save as SaveIcon, Clear as ClearIcon, FilterAlt as FilterAltIcon, VerticalSplit as VerticalSplitIcon } from '@mui/icons-material'
-import type { GridRowSelectionModel } from '@mui/x-data-grid'
+import { CloudUpload as CloudUploadIcon, KeyboardArrowUp as KeyboardArrowUpIcon, ArrowDropDown as ArrowDropDownIcon, ContentCopy as ContentCopyIcon, Save as SaveIcon, Clear as ClearIcon, FilterAlt as FilterAltIcon, VerticalSplit as VerticalSplitIcon, InfoOutlined as InfoOutlinedIcon, DragIndicator as DragIndicatorIcon } from '@mui/icons-material'
+import { useGridApiRef, type GridRowSelectionModel } from '@mui/x-data-grid'
 
 import * as pdfjsLib from "pdfjs-dist";
 import "pdfjs-dist/build/pdf.worker.min.mjs";
@@ -51,6 +51,8 @@ const COLUMN_LABELS: Record<string, string> = {
 
 const MARKUP_TYPES = new Set(['Highlight', 'StrikeOut', 'Underline', 'Squiggly']);
 const SKIP_TYPES = new Set(['Link', 'Widget', 'Popup']);
+const DIVIDER_WIDTH = 12;
+const MIN_PANE_WIDTH = 300;
 
 function getAnnotationType(subtype: string): string {
   const typeMap: Record<string, string> = {
@@ -225,7 +227,7 @@ function App() {
   const [isDragOverlay, setIsDragOverlay] = useState<boolean>(false);
   const [showScrollTop, setShowScrollTop] = useState<boolean>(false);
   const [selectedRows, setSelectedRows] = useState<number[]>([]);
-  const [columnVisibility, setColumnVisibility] = useState<{ [key: string]: boolean }>(DEFAULT_COLUMNS);
+  const [columnOverrides, setColumnOverrides] = useState<{ [key: string]: boolean }>({});
   const [copySuccess, setCopySuccess] = useState<boolean>(false);
   const [noCommentsWarning, setNoCommentsWarning] = useState<boolean>(false);
   const [selectedTypes, setSelectedTypes] = useState<Set<string>>(new Set());
@@ -235,7 +237,13 @@ function App() {
   const [saveMenuAnchor, setSaveMenuAnchor] = useState<null | HTMLElement>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
+  const [pdfWidthPercent, setPdfWidthPercent] = useState(50);
+  const [contentWidth, setContentWidth] = useState(0);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const pdfPaneRef = useRef<HTMLDivElement>(null);
+  const resizeStartRef = useRef<{ pointerId: number; x: number; pdfWidth: number } | null>(null);
   const pdfViewerRef = useRef<PdfViewerHandle>(null);
+  const gridApiRef = useGridApiRef();
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     // Check localStorage or system preference
     const saved = localStorage.getItem('darkMode');
@@ -261,6 +269,54 @@ function App() {
     });
   }, []);
 
+  const columnVisibility = useMemo<Record<string, boolean>>(() => {
+    const onlyComments = comments.length > 0 && comments.every(comment => comment.Type === 'Comment');
+    return {
+      ...DEFAULT_COLUMNS,
+      ...(onlyComments ? { Type: false, MarkedText: false } : {}),
+      ...columnOverrides,
+    };
+  }, [comments, columnOverrides]);
+
+  const setColumnVisibility = useCallback((visibility: { [key: string]: boolean }) => {
+    setColumnOverrides(previous => {
+      const next = { ...previous };
+      for (const field of COLUMN_FIELDS) {
+        if (typeof visibility[field] === 'boolean' && visibility[field] !== columnVisibility[field]) {
+          next[field] = visibility[field];
+        }
+      }
+      return next;
+    });
+  }, [columnVisibility]);
+
+  useEffect(() => {
+    const element = contentRef.current;
+    if (!element) return;
+    const updateWidth = () => setContentWidth(element.getBoundingClientRect().width);
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateWidth);
+      return () => window.removeEventListener('resize', updateWidth);
+    }
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const availablePaneWidth = Math.max(0, contentWidth - DIVIDER_WIDTH);
+  const minimumPaneWidth = Math.min(MIN_PANE_WIDTH, availablePaneWidth / 2);
+  const pdfPaneWidth = Math.max(minimumPaneWidth, Math.min(availablePaneWidth - minimumPaneWidth, availablePaneWidth * pdfWidthPercent / 100));
+  const minimumTablePercent = availablePaneWidth ? Math.round(minimumPaneWidth / availablePaneWidth * 100) : 0;
+  const tableWidthPercent = availablePaneWidth ? Math.round((availablePaneWidth - pdfPaneWidth) / availablePaneWidth * 100) : 50;
+
+  const resizePdfPane = (width: number) => {
+    const available = (contentRef.current?.getBoundingClientRect().width ?? 0) - DIVIDER_WIDTH;
+    if (available <= 0) return;
+    const minimum = Math.min(MIN_PANE_WIDTH, available / 2);
+    setPdfWidthPercent(Math.max(minimum, Math.min(available - minimum, width)) / available * 100);
+  };
+
   // Compute available types and filtered comments
   const availableTypes = useMemo(() => {
     const types = new Set(comments.map(c => c.Type));
@@ -274,6 +330,18 @@ function App() {
     }
     return result;
   }, [comments, selectedTypes, hasCommentOnly]);
+
+  const annotationSummary = useMemo(() => {
+    const counts = new Map<string, { total: number; withComments: number }>();
+    for (const comment of filteredComments) {
+      const count = counts.get(comment.Type) ?? { total: 0, withComments: 0 };
+      count.total += 1;
+      if (comment.Comment.trim()) count.withComments += 1;
+      counts.set(comment.Type, count);
+    }
+    return Array.from(counts, ([type, count]) => ({ type, ...count }))
+      .sort((first, second) => first.type.localeCompare(second.type));
+  }, [filteredComments]);
 
   const handleSelectionChange = useCallback((selectionModel: GridRowSelectionModel) => {
     if (selectionModel.type === 'include') {
@@ -301,15 +369,26 @@ function App() {
     });
   }, []);
 
+  const getExportComments = useCallback(() => {
+    const commentsById = new Map(filteredComments.map(comment => [comment.No, comment]));
+    const selectedIds = new Set(selectedRows);
+    const rowIds = gridApiRef.current?.getSortedRowIds() ?? filteredComments.map(comment => comment.No);
+    return rowIds
+      .map(id => commentsById.get(Number(id)))
+      .filter((comment): comment is CommentEntry => !!comment && (selectedIds.size === 0 || selectedIds.has(comment.No)));
+  }, [filteredComments, gridApiRef, selectedRows]);
+
+  const getExportFields = useCallback(() => {
+    const fields = gridApiRef.current?.getVisibleColumns().map(column => column.field) ?? COLUMN_FIELDS;
+    return fields.filter(field => COLUMN_FIELDS.includes(field) && columnVisibility[field]);
+  }, [columnVisibility, gridApiRef]);
+
   const saveCSV = useCallback(() => {
     // Only include visible columns, excluding UI-only columns
-    const selectedFields = Object.keys(columnVisibility)
-      .filter((col) => columnVisibility[col] && col !== '__check__');
+    const selectedFields = getExportFields();
     if (selectedFields.length === 0) return;
 
-    const selectedComments = selectedRows.length > 0
-      ? filteredComments.filter(comment => selectedRows.includes(comment.No))
-      : filteredComments; // If none selected, export all
+    const selectedComments = getExportComments();
 
     // Helper function to escape CSV field only when necessary
     const escapeCSVField = (value: string, fieldName: string) => {
@@ -330,30 +409,30 @@ function App() {
         .map((field) => escapeCSVField((c as any)[field]?.toString() || "", field))
         .join(",")
     );
-    const csv = [selectedFields.join(","), ...rows].join("\n");
+    const csv = [selectedFields.map(field => escapeCSVField(COLUMN_LABELS[field] || field, field)).join(","), ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
 
     // Remove file extension from filename and add _comments suffix
     const baseFileName = fileName ? fileName.replace(/\.[^/.]+$/, '') : "file";
     const filename = `${baseFileName}_comments.csv`;
     saveAs(blob, filename);
-  }, [filteredComments, fileName, selectedRows, columnVisibility]);
+  }, [fileName, getExportComments, getExportFields]);
 
   // Shared function to format text content (DRY principle)
-  const formatTextContent = useCallback(() => {
+  const formatTextContent = useCallback((includeNumbers?: boolean) => {
     // Only include visible columns, excluding UI-only columns
-    const selectedFields = Object.keys(columnVisibility)
-      .filter((col) => columnVisibility[col] && col !== '__check__');
+    const selectedFields = getExportFields();
     if (selectedFields.length === 0) return "";
 
     // Filter comments to only include selected rows
-    const selectedComments = selectedRows.length > 0
-      ? filteredComments.filter(comment => selectedRows.includes(comment.No))
-      : filteredComments; // If none selected, export all
+    const selectedComments = getExportComments();
 
     const lines = selectedComments.map((c) => {
       const metaParts = [];
 
+      if (includeNumbers ?? selectedFields.includes('No')) {
+        metaParts.push(`#${c.No}`);
+      }
       if (selectedFields.includes('Page')) {
         metaParts.push(`P${c.Page}`);
       }
@@ -385,10 +464,10 @@ function App() {
     });
 
     return lines.join('\n\n');
-  }, [filteredComments, selectedRows, columnVisibility]);
+  }, [getExportComments, getExportFields]);
 
-  const saveTXT = useCallback(() => {
-    const text = formatTextContent();
+  const saveTXT = useCallback((includeNumbers = true) => {
+    const text = formatTextContent(includeNumbers);
     if (!text) return;
 
     const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
@@ -399,8 +478,8 @@ function App() {
     saveAs(blob, filename);
   }, [formatTextContent, fileName]);
 
-  const copyToClipboard = useCallback(async () => {
-    const text = formatTextContent();
+  const copyToClipboard = useCallback(async (includeNumbers = true) => {
+    const text = formatTextContent(includeNumbers);
     if (!text) return;
 
     try {
@@ -415,14 +494,11 @@ function App() {
 
   const copyCSVToClipboard = useCallback(async () => {
     // Only include visible columns, excluding UI-only columns
-    const selectedFields = Object.keys(columnVisibility)
-      .filter((col) => columnVisibility[col] && col !== '__check__');
+    const selectedFields = getExportFields();
     if (selectedFields.length === 0) return;
 
     // Filter comments to only include selected rows
-    const selectedComments = selectedRows.length > 0
-      ? filteredComments.filter(comment => selectedRows.includes(comment.No))
-      : filteredComments; // If none selected, export all
+    const selectedComments = getExportComments();
 
     // Helper function to properly escape TSV fields with newlines
     const escapeTSVField = (value: string) => {
@@ -432,7 +508,7 @@ function App() {
     };
 
     // Create TSV with proper newline handling
-    const header = selectedFields.map(field => escapeTSVField(field)).join("\t");
+    const header = selectedFields.map(field => escapeTSVField(COLUMN_LABELS[field] || field)).join("\t");
     const rows = selectedComments.map((c) =>
       selectedFields
         .map((field) => escapeTSVField((c as any)[field]?.toString() || ""))
@@ -449,7 +525,7 @@ function App() {
       // For unsupported browsers, show the text in an alert as fallback
       alert('Your browser doesn\'t support clipboard access. Here\'s the data to copy manually:\n\n' + tsv);
     }
-  }, [filteredComments, selectedRows, columnVisibility]);
+  }, [getExportComments, getExportFields]);
 
   const unloadFile = useCallback(() => {
     setFile(null);
@@ -693,17 +769,46 @@ function App() {
               </IconButton>
             </Box>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 1, ml: 'auto', maxWidth: '100%' }}>
-              <Typography variant="body2">
-                Found {filteredComments.length} annotation{filteredComments.length !== 1 ? 's' : ''}
-                {filteredComments.length !== comments.length ? ` (of ${comments.length} total)` : ''}
-                {selectedRows.length > 0 ? ` (${selectedRows.length} selected)` : ''}
-              </Typography>
+              <Tooltip
+                describeChild
+                placement="bottom-end"
+                slotProps={{ tooltip: { sx: { maxHeight: '60vh', overflowY: 'auto' } } }}
+                title={
+                  <Box sx={{ p: 1, minWidth: 180 }}>
+                    <Typography variant="subtitle2">Annotation types</Typography>
+                    {(hasCommentOnly || selectedTypes.size !== availableTypes.length) && (
+                      <Typography variant="caption" sx={{ opacity: 0.8 }}>Filtered results</Typography>
+                    )}
+                    {annotationSummary.length === 0 ? (
+                      <Typography variant="body2" sx={{ mt: 1 }}>No annotations</Typography>
+                    ) : annotationSummary.map(({ type, total, withComments }) => (
+                      <Box key={type} sx={{ mt: 1 }}>
+                        <Typography variant="body2">{type}: {total}</Typography>
+                        {type !== 'Comment' && withComments > 0 && (
+                          <Typography variant="caption" sx={{ opacity: 0.8 }}>
+                            {withComments} with comments
+                          </Typography>
+                        )}
+                      </Box>
+                    ))}
+                  </Box>
+                }
+              >
+                <Box component="span" tabIndex={0} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, cursor: 'help' }}>
+                  <Typography component="span" variant="body2">
+                    Found {filteredComments.length} annotation{filteredComments.length !== 1 ? 's' : ''}
+                    {filteredComments.length !== comments.length ? ` (of ${comments.length} total)` : ''}
+                    {selectedRows.length > 0 ? ` (${selectedRows.length} selected)` : ''}
+                  </Typography>
+                  <InfoOutlinedIcon fontSize="small" aria-hidden="true" />
+                </Box>
+              </Tooltip>
             </Box>
           </Box>
         )}
 
         {/* Main Content */}
-        <Box sx={{ flexGrow: 1, minHeight: 0, overflow: 'hidden', display: 'flex' }}>
+        <Box ref={contentRef} sx={{ flexGrow: 1, minHeight: 0, overflow: 'hidden', display: 'flex' }}>
           {/* Table / Content Panel */}
           <Box sx={{ flex: 1, overflow: 'hidden', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <Container maxWidth={viewMode === 'split' ? false : 'lg'} sx={{ pt: file && !loading ? 0.5 : 2, pb: 2, display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
@@ -799,7 +904,7 @@ function App() {
                           ))}
                         </Select>
                       </FormControl>
-                      <Tooltip title="Filters">
+                      <Tooltip title="Filters" placement="top">
                         <IconButton
                           onClick={(e) => setFilterAnchor(e.currentTarget)}
                           sx={{ border: 1, borderColor: 'divider', borderRadius: 1, width: 40, height: 40 }}
@@ -855,7 +960,7 @@ function App() {
                       </Box>
                       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 1, ml: 'auto', maxWidth: '100%' }}>
                         <ButtonGroup variant="outlined" sx={{ height: 40 }}>
-                          <Tooltip title="Copy">
+                          <Tooltip title="Copy" placement="top">
                             <Button
                               endIcon={<ArrowDropDownIcon />}
                               onClick={(event) => setCopyMenuAnchor(event.currentTarget)}
@@ -864,7 +969,7 @@ function App() {
                               <ContentCopyIcon />
                             </Button>
                           </Tooltip>
-                          <Tooltip title="Save">
+                          <Tooltip title="Save" placement="top">
                             <Button
                               endIcon={<ArrowDropDownIcon />}
                               onClick={(event) => setSaveMenuAnchor(event.currentTarget)}
@@ -888,6 +993,9 @@ function App() {
                           <MenuItem onClick={() => { copyToClipboard(); setCopyMenuAnchor(null); }}>
                             Copy as text
                           </MenuItem>
+                          <MenuItem onClick={() => { copyToClipboard(false); setCopyMenuAnchor(null); }}>
+                            Copy as text (w/o No.)
+                          </MenuItem>
                           <MenuItem onClick={() => { copyCSVToClipboard(); setCopyMenuAnchor(null); }}>
                             Copy as table
                           </MenuItem>
@@ -896,6 +1004,9 @@ function App() {
                           <MenuItem onClick={() => { saveTXT(); setSaveMenuAnchor(null); }}>
                             Save as text file
                           </MenuItem>
+                          <MenuItem onClick={() => { saveTXT(false); setSaveMenuAnchor(null); }}>
+                            Save as text file (w/o No.)
+                          </MenuItem>
                           <MenuItem onClick={() => { saveCSV(); setSaveMenuAnchor(null); }}>
                             Save as CSV file
                           </MenuItem>
@@ -903,6 +1014,7 @@ function App() {
                       </Box>
                     </Box>
                     <CommentsTable
+                      apiRef={gridApiRef}
                       comments={filteredComments}
                       loading={loading}
                       selectedRows={selectedRows}
@@ -1006,9 +1118,46 @@ function App() {
       )}
       </Box>
       {viewMode === 'split' && pdfData && file && !loading && (
-        <Box sx={{ width: '50%', minWidth: 300, borderLeft: 1, borderColor: 'divider', overflow: 'hidden' }}>
-          <PdfViewer ref={pdfViewerRef} pdfData={pdfData} />
-        </Box>
+        <>
+          <Box
+            role="separator"
+            aria-label="Resize PDF viewer"
+            aria-orientation="vertical"
+            aria-controls="pdf-viewer-panel"
+            aria-valuemin={minimumTablePercent}
+            aria-valuemax={100 - minimumTablePercent}
+            aria-valuenow={tableWidthPercent}
+            aria-valuetext={`PDF viewer ${Math.round(pdfPaneWidth)} pixels wide`}
+            tabIndex={0}
+            onPointerDown={(event) => {
+              if (event.button !== 0 || !pdfPaneRef.current) return;
+              event.preventDefault();
+              resizeStartRef.current = { pointerId: event.pointerId, x: event.clientX, pdfWidth: pdfPaneRef.current.getBoundingClientRect().width };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={(event) => {
+              const start = resizeStartRef.current;
+              if (start && start.pointerId === event.pointerId) resizePdfPane(start.pdfWidth + start.x - event.clientX);
+            }}
+            onLostPointerCapture={() => { resizeStartRef.current = null; }}
+            onKeyDown={(event) => {
+              const width = pdfPaneRef.current?.getBoundingClientRect().width;
+              if (width == null) return;
+              if (event.key === 'ArrowLeft') resizePdfPane(width + 24);
+              else if (event.key === 'ArrowRight') resizePdfPane(width - 24);
+              else if (event.key === 'Home') resizePdfPane(availablePaneWidth);
+              else if (event.key === 'End') resizePdfPane(0);
+              else return;
+              event.preventDefault();
+            }}
+            sx={{ width: DIVIDER_WIDTH, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'col-resize', touchAction: 'none', color: 'text.secondary', borderLeft: 1, borderRight: 1, borderColor: 'divider', '&:hover, &:focus-visible': { color: 'primary.main', backgroundColor: 'action.hover' }, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: '-2px' } }}
+          >
+            <DragIndicatorIcon aria-hidden="true" sx={{ fontSize: DIVIDER_WIDTH }} />
+          </Box>
+          <Box id="pdf-viewer-panel" ref={pdfPaneRef} sx={{ flex: `0 0 ${contentWidth ? `${pdfPaneWidth}px` : 'calc(50% - 6px)'}`, minWidth: 0, overflow: 'hidden' }}>
+            <PdfViewer ref={pdfViewerRef} pdfData={pdfData} onClose={() => setViewMode('table')} />
+          </Box>
+        </>
       )}
       {showScrollTop && (
         <Fab
