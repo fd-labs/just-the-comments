@@ -11,6 +11,8 @@ import BedtimeIcon from '@mui/icons-material/Bedtime';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 
+const REPOSITORY_URL = 'https://github.com/fd-labs/just-the-comments';
+
 interface NavbarProps {
   darkMode: boolean;
   onToggleDarkMode: () => void;
@@ -79,7 +81,7 @@ export default function Navbar({ darkMode, onToggleDarkMode, onUploadClick, hasF
             <Box component="span" sx={{ mr: 0.5 }}>🔒</Box>
             <Box
               component="a"
-              href="https://github.com/fd-labs/just-the-comments?tab=readme-ov-file#-privacy--security"
+              href={`${REPOSITORY_URL}#privacy`}
               target="_blank"
               rel="noopener noreferrer"
               sx={{
@@ -103,7 +105,7 @@ export default function Navbar({ darkMode, onToggleDarkMode, onUploadClick, hasF
           <IconButton
             color="inherit"
             component="a"
-            href="https://github.com/fd-labs/just-the-comments"
+            href={REPOSITORY_URL}
             target="_blank"
             rel="noopener noreferrer"
             aria-label="View source on GitHub"
