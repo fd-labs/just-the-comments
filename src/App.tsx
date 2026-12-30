@@ -1,16 +1,17 @@
 import { useCallback, useState, useEffect, useMemo, useRef } from 'react'
 import Navbar from './components/Navbar'
-import type { ViewMode } from './components/Navbar'
 import CommentsTable from './components/CommentsTable'
 import PdfViewer from './components/PdfViewer'
 import type { PdfViewerHandle } from './components/PdfViewer'
 import { saveAs } from 'file-saver'
 import { Container, Typography, Box, Button, Fab, Select, MenuItem, Checkbox, ListItemText, FormControl, InputLabel, OutlinedInput, Menu, Snackbar, Alert, ButtonGroup, IconButton, ThemeProvider, createTheme, CssBaseline, Popover, FormControlLabel, Badge, Tooltip } from '@mui/material'
-import { CloudUpload as CloudUploadIcon, KeyboardArrowUp as KeyboardArrowUpIcon, ArrowDropDown as ArrowDropDownIcon, ContentCopy as ContentCopyIcon, Save as SaveIcon, Clear as ClearIcon, FilterAlt as FilterAltIcon } from '@mui/icons-material'
+import { CloudUpload as CloudUploadIcon, KeyboardArrowUp as KeyboardArrowUpIcon, ArrowDropDown as ArrowDropDownIcon, ContentCopy as ContentCopyIcon, Save as SaveIcon, Clear as ClearIcon, FilterAlt as FilterAltIcon, VerticalSplit as VerticalSplitIcon } from '@mui/icons-material'
 import type { GridRowSelectionModel } from '@mui/x-data-grid'
 
 import * as pdfjsLib from "pdfjs-dist";
 import "pdfjs-dist/build/pdf.worker.min.mjs";
+
+type ViewMode = 'table' | 'split';
 
 interface CommentEntry {
   No: number;
@@ -267,10 +268,7 @@ function App() {
   }, [comments]);
 
   const filteredComments = useMemo(() => {
-    let result = comments;
-    if (selectedTypes.size > 0) {
-      result = result.filter(c => selectedTypes.has(c.Type));
-    }
+    let result = comments.filter(c => selectedTypes.has(c.Type));
     if (hasCommentOnly) {
       result = result.filter(c => c.Comment.trim() !== '');
     }
@@ -284,26 +282,24 @@ function App() {
     } else if (selectionModel.type === 'exclude') {
       const excludedIds = new Set(selectionModel.ids);
       const selectedIds = [];
-      for (let i = 0; i < filteredComments.length; i++) {
-        if (!excludedIds.has(i)) {
-          selectedIds.push(i);
+      for (const comment of filteredComments) {
+        if (!excludedIds.has(comment.No)) {
+          selectedIds.push(comment.No);
         }
       }
       setSelectedRows(selectedIds);
     }
-  }, [filteredComments.length]);
+  }, [filteredComments]);
 
-  const handleCommentEdit = useCallback((filteredIndex: number, newComment: string) => {
-    // Find the original comment using the No field (1-based index into original array)
-    const editedEntry = filteredComments[filteredIndex];
-    if (!editedEntry) return;
-    const originalIndex = editedEntry.No - 1;
+  const handleCommentEdit = useCallback((commentNo: number, newComment: string) => {
     setComments(prev => {
+      const originalIndex = prev.findIndex(comment => comment.No === commentNo);
+      if (originalIndex < 0) return prev;
       const updated = [...prev];
       updated[originalIndex] = { ...updated[originalIndex], Comment: newComment };
       return updated;
     });
-  }, [filteredComments]);
+  }, []);
 
   const saveCSV = useCallback(() => {
     // Only include visible columns, excluding UI-only columns
@@ -312,7 +308,7 @@ function App() {
     if (selectedFields.length === 0) return;
 
     const selectedComments = selectedRows.length > 0
-      ? selectedRows.map(index => filteredComments[index]).filter(Boolean)
+      ? filteredComments.filter(comment => selectedRows.includes(comment.No))
       : filteredComments; // If none selected, export all
 
     // Helper function to escape CSV field only when necessary
@@ -352,7 +348,7 @@ function App() {
 
     // Filter comments to only include selected rows
     const selectedComments = selectedRows.length > 0
-      ? selectedRows.map(index => filteredComments[index]).filter(Boolean)
+      ? filteredComments.filter(comment => selectedRows.includes(comment.No))
       : filteredComments; // If none selected, export all
 
     const lines = selectedComments.map((c) => {
@@ -425,7 +421,7 @@ function App() {
 
     // Filter comments to only include selected rows
     const selectedComments = selectedRows.length > 0
-      ? selectedRows.map(index => filteredComments[index]).filter(Boolean)
+      ? filteredComments.filter(comment => selectedRows.includes(comment.No))
       : filteredComments; // If none selected, export all
 
     // Helper function to properly escape TSV fields with newlines
@@ -475,6 +471,7 @@ function App() {
     setFile(file);
     setError("");
     setComments([]);
+    setSelectedRows([]);
     setLoading(true);
     setFileName(file.name);
 
@@ -680,33 +677,14 @@ function App() {
           darkMode={darkMode} 
           onToggleDarkMode={toggleDarkMode}
           onUploadClick={handleClick}
-          viewMode={viewMode}
-          onViewModeChange={setViewMode}
           hasFile={!!file && !loading}
-          fileName={fileName}
-          onUnloadFile={unloadFile}
         />
 
         {/* Main Content */}
         <Box sx={{ flexGrow: 1, overflow: 'hidden', display: 'flex' }}>
-          {/* PDF Viewer Panel */}
-          {viewMode === 'split' && pdfData && file && !loading && (
-            <Box
-              sx={{
-                width: '50%',
-                minWidth: 300,
-                borderRight: 1,
-                borderColor: 'divider',
-                overflow: 'hidden',
-              }}
-            >
-              <PdfViewer ref={pdfViewerRef} pdfData={pdfData} fileName={fileName} />
-            </Box>
-          )}
-
           {/* Table / Content Panel */}
           <Box sx={{ flex: 1, overflow: 'hidden', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          <Container maxWidth={viewMode === 'split' ? false : 'lg'} sx={{ pt: 2, pb: 2, display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+          <Container maxWidth={viewMode === 'split' ? false : 'lg'} sx={{ pt: file && !loading ? 0.5 : 2, pb: 2, display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
 
         {loading ? (
           /* Loading State - only affects content area below toolbar */
@@ -775,8 +753,18 @@ function App() {
                 {/* Results Section */}
                 {file && (
                   <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', padding: "5px" }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexShrink: 0 }}>
-                      <Typography variant="h6">
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, minWidth: 0, mb: 2, flexShrink: 0 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: '100%', flex: '1 1 200px' }}>
+                        <Tooltip title={fileName}>
+                          <Typography variant="body2" noWrap tabIndex={0} sx={{ minWidth: 0 }}>
+                            {fileName}
+                          </Typography>
+                        </Tooltip>
+                        <IconButton size="small" onClick={unloadFile} aria-label="Clear file" title="Clear file" sx={{ color: 'error.light', opacity: 0.7, flexShrink: 0, '&:hover': { opacity: 1 } }}>
+                          <ClearIcon fontSize="small" />
+                        </IconButton>
+                      </Box>
+                      <Typography variant="body2" sx={{ ml: 'auto', textAlign: 'right' }}>
                         Found {filteredComments.length} annotation{filteredComments.length !== 1 ? 's' : ''}
                         {filteredComments.length !== comments.length
                           ? ` (of ${comments.length} total)`
@@ -787,7 +775,31 @@ function App() {
                           : ''
                         }
                       </Typography>
-                      {/* <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    </Box>
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 2, flexShrink: 0, minWidth: 0 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, maxWidth: '100%' }}>
+                      <FormControl size="small" sx={{ minWidth: 160 }}>
+                        <InputLabel id="columns-label">Columns</InputLabel>
+                        <Select
+                          labelId="columns-label"
+                          multiple
+                          value={COLUMN_FIELDS.filter(field => columnVisibility[field])}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            const selected = typeof value === 'string' ? value.split(',') : value;
+                            setColumnVisibility({ ...columnVisibility, ...Object.fromEntries(COLUMN_FIELDS.map(field => [field, field === 'Comment' || selected.includes(field)])), __check__: true });
+                          }}
+                          input={<OutlinedInput label="Columns" />}
+                          renderValue={(selected) => `${selected.length} selected`}
+                        >
+                          {COLUMN_FIELDS.map(field => (
+                            <MenuItem key={field} value={field} disabled={field === 'Comment'}>
+                              <Checkbox checked={!!columnVisibility[field]} disabled={field === 'Comment'} />
+                              <ListItemText primary={COLUMN_LABELS[field]} />
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
                       <Tooltip title="Filters">
                         <IconButton
                           onClick={(e) => setFilterAnchor(e.currentTarget)}
@@ -809,7 +821,7 @@ function App() {
                             control={
                               <Checkbox
                                 checked={hasCommentOnly}
-                                onChange={(e) => setHasCommentOnly(e.target.checked)}
+                                onChange={(e) => { setHasCommentOnly(e.target.checked); setSelectedRows([]); }}
                               />
                             }
                             label="Has comment"
@@ -831,6 +843,7 @@ function App() {
                                       next.add(type);
                                     }
                                     setSelectedTypes(next);
+                                    setSelectedRows([]);
                                   }}
                                 />
                               }
@@ -840,6 +853,8 @@ function App() {
                           ))}
                         </Box>
                       </Popover>
+                      </Box>
+                      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 1, ml: 'auto', maxWidth: '100%' }}>
                       <ButtonGroup variant="outlined" sx={{ height: 40 }}>
                         <Tooltip title="Copy">
                           <Button
@@ -860,6 +875,16 @@ function App() {
                           </Button>
                         </Tooltip>
                       </ButtonGroup>
+                      <Button
+                        variant="outlined"
+                        startIcon={<VerticalSplitIcon />}
+                        aria-pressed={viewMode === 'split'}
+                        onClick={() => setViewMode(viewMode === 'split' ? 'table' : 'split')}
+                        disabled={!pdfData}
+                        sx={{ height: 40, whiteSpace: 'nowrap' }}
+                      >
+                        {viewMode === 'split' ? 'Hide PDF' : 'Show PDF'}
+                      </Button>
                       <Menu 
                         anchorEl={copyMenuAnchor} 
                         open={Boolean(copyMenuAnchor)} 
@@ -884,11 +909,12 @@ function App() {
                           Save as CSV file
                         </MenuItem>
                       </Menu>
-                      </Box> */}
+                      </Box>
                     </Box>
                     <CommentsTable
                       comments={filteredComments}
                       loading={loading}
+                      selectedRows={selectedRows}
                       onSelectionChange={handleSelectionChange}
                       onCommentEdit={handleCommentEdit}
                       onRowClick={(comment) => {
@@ -988,6 +1014,11 @@ function App() {
       </Box>
       )}
       </Box>
+      {viewMode === 'split' && pdfData && file && !loading && (
+        <Box sx={{ width: '50%', minWidth: 300, borderLeft: 1, borderColor: 'divider', overflow: 'hidden' }}>
+          <PdfViewer ref={pdfViewerRef} pdfData={pdfData} />
+        </Box>
+      )}
       {showScrollTop && (
         <Fab
           color="primary"

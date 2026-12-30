@@ -7,7 +7,6 @@ import * as pdfjsLib from 'pdfjs-dist';
 
 interface PdfViewerProps {
   pdfData: ArrayBuffer;
-  fileName: string;
 }
 
 export interface PdfViewerHandle {
@@ -18,7 +17,7 @@ const MIN_SCALE = 0.5;
 const MAX_SCALE = 3.0;
 const SCALE_STEP = 0.25;
 
-const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function PdfViewer({ pdfData, fileName }, ref) {
+const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function PdfViewer({ pdfData }, ref) {
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pagesRef = useRef<HTMLDivElement>(null);
@@ -249,7 +248,7 @@ const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function PdfViewer
         sx={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
+          justifyContent: 'flex-end',
           px: 1,
           py: 0.5,
           borderBottom: 1,
@@ -258,9 +257,6 @@ const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function PdfViewer
           flexShrink: 0,
         }}
       >
-        <Typography variant="body2" noWrap sx={{ flex: 1, mr: 1 }} title={fileName}>
-          {fileName}
-        </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
           <Typography variant="caption" sx={{ mr: 0.5 }}>
             {numPages} pg{numPages !== 1 ? 's' : ''} · {Math.round(scale * 100)}%

@@ -18,6 +18,7 @@ interface CommentEntry {
 interface CommentsTableProps {
   comments: CommentEntry[];
   loading?: boolean;
+  selectedRows: number[];
   onSelectionChange?: (selectionModel: GridRowSelectionModel) => void;
   onCommentEdit?: (index: number, newComment: string) => void;
   onRowClick?: (comment: CommentEntry) => void;
@@ -150,7 +151,7 @@ const columns: GridColDef<CommentEntry>[] = [
   },
 ];
 
-export default function CommentsTable({ comments, loading = false, onSelectionChange, onCommentEdit, onRowClick, columnVisibility, setColumnVisibility }: CommentsTableProps) {
+export default function CommentsTable({ comments, loading = false, selectedRows, onSelectionChange, onCommentEdit, onRowClick, columnVisibility, setColumnVisibility }: CommentsTableProps) {
   // Inject global CSS to hide checkbox selection in column management
   useEffect(() => {
     const style = document.createElement('style');
@@ -169,8 +170,8 @@ export default function CommentsTable({ comments, loading = false, onSelectionCh
 
   // Memoize row data to prevent unnecessary re-computation
   const rowsWithId = useMemo(() => 
-    comments.map((comment, index) => ({
-      id: index,
+    comments.map((comment) => ({
+      id: comment.No,
       ...comment,
     })), [comments]
   );
@@ -205,7 +206,7 @@ export default function CommentsTable({ comments, loading = false, onSelectionCh
         loading={loading}
         getRowHeight={() => 'auto'}
         checkboxSelection
-        showToolbar={true}
+        rowSelectionModel={{ type: 'include', ids: new Set(selectedRows) }}
         onRowSelectionModelChange={handleSelectionChange}
         onColumnVisibilityModelChange={handleColumnVisibilityChange}
         processRowUpdate={processRowUpdate}
