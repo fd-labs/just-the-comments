@@ -44,14 +44,12 @@ export default function Navbar({ darkMode, onToggleDarkMode, onUploadClick, hasF
               }}
             >
               <ChatIcon sx={{ mr: 1, fontSize: 28 }} />
-              {!hasFile && (
-                <Typography variant="h6">
-                  Just the Comments
-                </Typography>
-              )}
+              <Typography variant="h6">
+                Just the Comments
+              </Typography>
             </Box>
           {hasFile && (
-              <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minWidth: 0, flex: { xs: '1 1 100%', md: '1 1 260px' }, order: { xs: 1, md: 0 } }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minWidth: 0, ml: { xs: 0, md: 2 }, flex: { xs: '1 1 100%', md: '1 1 260px' }, order: { xs: 1, md: 0 } }}>
                 <Button
                   variant="outlined"
                   startIcon={<CloudUploadIcon />}

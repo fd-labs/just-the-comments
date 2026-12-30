@@ -680,8 +680,30 @@ function App() {
           hasFile={!!file && !loading}
         />
 
+        {file && !loading && (
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, px: 2, py: 0.5, borderBottom: 1, borderColor: 'divider', backgroundColor: 'background.paper', flexShrink: 0 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: '100%', flex: '1 1 200px' }}>
+              <Tooltip title={fileName}>
+                <Typography variant="body2" noWrap tabIndex={0} sx={{ minWidth: 0 }}>
+                  {fileName}
+                </Typography>
+              </Tooltip>
+              <IconButton size="small" onClick={unloadFile} aria-label="Clear file" title="Clear file" sx={{ color: 'error.light', opacity: 0.7, flexShrink: 0, '&:hover': { opacity: 1 } }}>
+                <ClearIcon fontSize="small" />
+              </IconButton>
+            </Box>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 1, ml: 'auto', maxWidth: '100%' }}>
+              <Typography variant="body2">
+                Found {filteredComments.length} annotation{filteredComments.length !== 1 ? 's' : ''}
+                {filteredComments.length !== comments.length ? ` (of ${comments.length} total)` : ''}
+                {selectedRows.length > 0 ? ` (${selectedRows.length} selected)` : ''}
+              </Typography>
+            </Box>
+          </Box>
+        )}
+
         {/* Main Content */}
-        <Box sx={{ flexGrow: 1, overflow: 'hidden', display: 'flex' }}>
+        <Box sx={{ flexGrow: 1, minHeight: 0, overflow: 'hidden', display: 'flex' }}>
           {/* Table / Content Panel */}
           <Box sx={{ flex: 1, overflow: 'hidden', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <Container maxWidth={viewMode === 'split' ? false : 'lg'} sx={{ pt: file && !loading ? 0.5 : 2, pb: 2, display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
@@ -752,30 +774,7 @@ function App() {
 
                 {/* Results Section */}
                 {file && (
-                  <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', padding: "5px" }}>
-                    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, minWidth: 0, mb: 2, flexShrink: 0 }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: '100%', flex: '1 1 200px' }}>
-                        <Tooltip title={fileName}>
-                          <Typography variant="body2" noWrap tabIndex={0} sx={{ minWidth: 0 }}>
-                            {fileName}
-                          </Typography>
-                        </Tooltip>
-                        <IconButton size="small" onClick={unloadFile} aria-label="Clear file" title="Clear file" sx={{ color: 'error.light', opacity: 0.7, flexShrink: 0, '&:hover': { opacity: 1 } }}>
-                          <ClearIcon fontSize="small" />
-                        </IconButton>
-                      </Box>
-                      <Typography variant="body2" sx={{ ml: 'auto', textAlign: 'right' }}>
-                        Found {filteredComments.length} annotation{filteredComments.length !== 1 ? 's' : ''}
-                        {filteredComments.length !== comments.length
-                          ? ` (of ${comments.length} total)`
-                          : ''
-                        }
-                        {selectedRows.length > 0
-                          ? ` (${selectedRows.length} selected)`
-                          : ''
-                        }
-                      </Typography>
-                    </Box>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', padding: "5px", pt: 1.5 }}>
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 2, flexShrink: 0, minWidth: 0 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, maxWidth: '100%' }}>
                       <FormControl size="small" sx={{ minWidth: 160 }}>
@@ -854,61 +853,53 @@ function App() {
                         </Box>
                       </Popover>
                       </Box>
-                      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 1, ml: 'auto', maxWidth: '100%' }}>
-                      <ButtonGroup variant="outlined" sx={{ height: 40 }}>
-                        <Tooltip title="Copy">
-                          <Button
-                            endIcon={<ArrowDropDownIcon />}
-                            onClick={(e) => setCopyMenuAnchor(e.currentTarget)}
-                            disabled={filteredComments.length === 0 || Object.values(columnVisibility).every(visible => !visible)}
-                          >
-                            <ContentCopyIcon />
-                          </Button>
-                        </Tooltip>
-                        <Tooltip title="Save">
-                          <Button
-                            endIcon={<ArrowDropDownIcon />}
-                            onClick={(e) => setSaveMenuAnchor(e.currentTarget)}
-                            disabled={filteredComments.length === 0 || Object.values(columnVisibility).every(visible => !visible)}
-                          >
-                            <SaveIcon />
-                          </Button>
-                        </Tooltip>
-                      </ButtonGroup>
-                      <Button
-                        variant="outlined"
-                        startIcon={<VerticalSplitIcon />}
-                        aria-pressed={viewMode === 'split'}
-                        onClick={() => setViewMode(viewMode === 'split' ? 'table' : 'split')}
-                        disabled={!pdfData}
-                        sx={{ height: 40, whiteSpace: 'nowrap' }}
-                      >
-                        {viewMode === 'split' ? 'Hide PDF' : 'Show PDF'}
-                      </Button>
-                      <Menu 
-                        anchorEl={copyMenuAnchor} 
-                        open={Boolean(copyMenuAnchor)} 
-                        onClose={() => setCopyMenuAnchor(null)}
-                      >
-                        <MenuItem onClick={() => { copyToClipboard(); setCopyMenuAnchor(null); }}>
-                          Copy as text
-                        </MenuItem>
-                        <MenuItem onClick={() => { copyCSVToClipboard(); setCopyMenuAnchor(null); }}>
-                          Copy as table
-                        </MenuItem>
-                      </Menu>
-                      <Menu 
-                        anchorEl={saveMenuAnchor} 
-                        open={Boolean(saveMenuAnchor)} 
-                        onClose={() => setSaveMenuAnchor(null)}
-                      >
-                        <MenuItem onClick={() => { saveTXT(); setSaveMenuAnchor(null); }}>
-                          Save as text file
-                        </MenuItem>
-                        <MenuItem onClick={() => { saveCSV(); setSaveMenuAnchor(null); }}>
-                          Save as CSV file
-                        </MenuItem>
-                      </Menu>
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 1, ml: 'auto', maxWidth: '100%' }}>
+                        <ButtonGroup variant="outlined" sx={{ height: 40 }}>
+                          <Tooltip title="Copy">
+                            <Button
+                              endIcon={<ArrowDropDownIcon />}
+                              onClick={(event) => setCopyMenuAnchor(event.currentTarget)}
+                              disabled={filteredComments.length === 0 || Object.values(columnVisibility).every(visible => !visible)}
+                            >
+                              <ContentCopyIcon />
+                            </Button>
+                          </Tooltip>
+                          <Tooltip title="Save">
+                            <Button
+                              endIcon={<ArrowDropDownIcon />}
+                              onClick={(event) => setSaveMenuAnchor(event.currentTarget)}
+                              disabled={filteredComments.length === 0 || Object.values(columnVisibility).every(visible => !visible)}
+                            >
+                              <SaveIcon />
+                            </Button>
+                          </Tooltip>
+                        </ButtonGroup>
+                        <Button
+                          variant="outlined"
+                          startIcon={<VerticalSplitIcon />}
+                          aria-pressed={viewMode === 'split'}
+                          onClick={() => setViewMode(viewMode === 'split' ? 'table' : 'split')}
+                          disabled={!pdfData}
+                          sx={{ height: 40, whiteSpace: 'nowrap' }}
+                        >
+                          {viewMode === 'split' ? 'Hide PDF' : 'Show PDF'}
+                        </Button>
+                        <Menu anchorEl={copyMenuAnchor} open={Boolean(copyMenuAnchor)} onClose={() => setCopyMenuAnchor(null)}>
+                          <MenuItem onClick={() => { copyToClipboard(); setCopyMenuAnchor(null); }}>
+                            Copy as text
+                          </MenuItem>
+                          <MenuItem onClick={() => { copyCSVToClipboard(); setCopyMenuAnchor(null); }}>
+                            Copy as table
+                          </MenuItem>
+                        </Menu>
+                        <Menu anchorEl={saveMenuAnchor} open={Boolean(saveMenuAnchor)} onClose={() => setSaveMenuAnchor(null)}>
+                          <MenuItem onClick={() => { saveTXT(); setSaveMenuAnchor(null); }}>
+                            Save as text file
+                          </MenuItem>
+                          <MenuItem onClick={() => { saveCSV(); setSaveMenuAnchor(null); }}>
+                            Save as CSV file
+                          </MenuItem>
+                        </Menu>
                       </Box>
                     </Box>
                     <CommentsTable
